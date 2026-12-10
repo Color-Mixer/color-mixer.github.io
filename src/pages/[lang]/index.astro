@@ -1,0 +1,7 @@
+---
+import SitePage from '../../components/SitePage.astro';
+import { locales, type Locale } from '../../i18n';
+export function getStaticPaths() { return locales.filter((locale) => locale !== 'en').map((lang) => ({ params: { lang }, props: { locale: lang } })); }
+const { locale } = Astro.props as { locale: Locale };
+---
+<SitePage locale={locale} />

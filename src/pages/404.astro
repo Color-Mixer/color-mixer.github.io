@@ -1,0 +1,6 @@
+---
+import { sitePath } from '../site-path';
+import '../styles/container.css';
+import {languageNames,locales} from '../i18n'; import '../styles/global.css'; import '../styles/locale.css'; import '../styles/legal.css';
+---
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width"/><meta name="robots" content="noindex"/><title>Page not found · Chroma</title></head><body><main class="not-found site-container"><div class="brand-mark"><i></i><i></i><i></i></div><p>404</p><h1>Page not found.</h1><a class="primary-link" href={sitePath()}>Open Chroma</a><div class="language-links">{locales.map(code=><a href={sitePath(code==='en'?'':`${code}/`)}>{languageNames[code]}</a>)}</div></main></body></html>

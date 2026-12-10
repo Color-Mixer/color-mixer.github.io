@@ -1,0 +1,304 @@
+---
+import { sitePath } from '../site-path';
+import '../styles/container.css';
+import ColorMixer from './ColorMixer';
+import { languageNames, locales, translations, type Locale } from '../i18n';
+import { navigationCopy } from '../navigation-i18n';
+import '../styles/global.css';
+import '../styles/locale.css';
+import '../styles/safe-area.css';
+const { locale = 'en', dedicated = false } = Astro.props as { locale: Locale; dedicated?: boolean };
+const t = translations[locale];
+const dir = locale === 'ar' ? 'rtl' : 'ltr';
+const hrefFor = (code: Locale) => sitePath(code === 'en' ? '' : `${code}/`);
+const mixerHref = (code: Locale) => `${hrefFor(code)}mixer/`;
+const pageHref = dedicated ? mixerHref : hrefFor;
+const canonical = Astro.site && new URL(pageHref(locale), Astro.site);
+const shareUrl = canonical && new URL(
+	`${(process.env.ANDROID_SHARE_BASE || '').replace(/\/$/, '')}${canonical.pathname}`,
+	canonical,
+);
+const title =
+	dedicated ? `${t.workspace} – Color Mixer`
+	: locale === 'en' ? 'Color Mixer – Mix HEX Colors Online'
+	: `${t.navMixer} – Color Mixer`;
+---
+
+<!doctype html>
+<html
+	lang={locale}
+	dir={dir}>
+	<head>
+		<meta charset='utf-8' />
+		<meta
+			name='viewport'
+			content='width=device-width, initial-scale=1'
+		/>
+		<meta
+			name='theme-color'
+			content='#f3f0e8'
+		/>
+		<meta
+			name='description'
+			content={t.heroCopy}
+		/>
+		<meta
+			name='robots'
+			content={canonical ? 'index,follow' : 'noindex,follow'}
+		/>
+		{canonical && (
+			<link
+				rel='canonical'
+				href={canonical}
+			/>
+		)}
+		<link
+			rel='icon'
+			type='image/svg+xml'
+			href={sitePath('favicon.svg')}
+		/>
+		<link
+			rel='manifest'
+			href={sitePath('manifest.webmanifest')}
+		/>
+		<link
+			rel='apple-touch-icon'
+			href={sitePath('icon-192.png')}
+		/>
+		<title>{title}</title>
+		{canonical && (
+			<>
+				<meta
+					property='og:type'
+					content='website'
+				/>
+				<meta
+					property='og:title'
+					content={title}
+				/>
+				<meta
+					property='og:description'
+					content={t.heroCopy}
+				/>
+				<meta
+					property='og:url'
+					content={canonical}
+				/>
+				<meta
+					property='og:image'
+					content={new URL(sitePath('og-image.png'), Astro.site)}
+				/>
+				<meta
+					name='twitter:card'
+					content='summary_large_image'
+				/>
+			</>
+		)}
+		{canonical && (
+			<>
+				{locales.map((code) => (
+					<link
+						rel='alternate'
+						hreflang={code}
+						href={new URL(pageHref(code), Astro.site)}
+					/>
+				))}
+				<link
+					rel='alternate'
+					hreflang='x-default'
+					href={new URL(pageHref('en'), Astro.site)}
+				/>
+			</>
+		)}
+	</head>
+	<body>
+		<header class='site-header site-container'>
+			<a
+				class='brand'
+				href={hrefFor(locale)}
+				aria-label='Color Mixer'>
+				<span
+					class='brand-mark'
+					aria-hidden='true'>
+					<i></i>
+					<i></i>
+					<i></i>
+				</span>
+				<span>Color Mixer</span>
+			</a>
+			<nav aria-label={navigationCopy(locale).primary}>
+				<a href={mixerHref(locale)}>{t.navMixer}</a>
+				<a href={`${hrefFor(locale)}#how`}>{t.navHow}</a>
+			</nav>
+			<div class='header-tools'>
+				<label class='language'>
+					<span class='sr-only'>{navigationCopy(locale).language}</span>
+					<select onchange='window.location.href=this.value'>
+						{locales.map((code) => (
+							<option
+								value={pageHref(code)}
+								selected={code === locale}>
+								{languageNames[code]}
+							</option>
+						))}
+					</select>
+				</label>
+				<a
+					class='header-action'
+					href={dedicated ? '#mixer' : mixerHref(locale)}>
+					{t.openMixer}
+				</a>
+			</div>
+		</header>
+		<main>
+			<h1 class:list={[dedicated ? 'workspace-heading site-container' : 'sr-only']}>
+				{dedicated ? `Color Mixer · ${t.workspace}` : 'Color Mixer'}
+			</h1>
+			<section
+				id='mixer'
+				class:list={['mixer-section site-container', { 'full-mixer': dedicated }]}
+				aria-label={t.navMixer}>
+				{!dedicated && (
+					<a
+						class='primary-link open-workspace'
+						href={mixerHref(locale)}>
+						{t.openMixer}
+					</a>
+				)}
+				<ColorMixer
+					client:load
+					locale={locale}
+					publicUrl={shareUrl?.href}
+					spacious={dedicated}
+				/>
+			</section>
+			{!dedicated && (
+				<>
+					<section
+						id='how'
+						class='how-section site-container'>
+						<div>
+							<h2>{t.navHow}</h2>
+							<p>{t.heroCopy}</p>
+						</div>
+						<div class='model-grid'>
+							<article>
+								<h3>{t.screen}</h3>
+								<p>{t.screenDesc}</p>
+							</article>
+							<article>
+								<h3>{t.design}</h3>
+								<p>{t.designDesc}</p>
+							</article>
+							<article>
+								<h3>{t.paint}</h3>
+								<p>{t.paintDesc}</p>
+							</article>
+						</div>
+					</section>
+					{locale === 'en' && (
+						<section class='usage-guide site-container'>
+							<h2>How to mix HEX colors</h2>
+							<p>
+								Enter two HEX colors or use the swatches to pick them. Set the proportions to 1 and
+								1 for an equal mix, or 3 and 1 for a 75% to 25% mix. The result updates as you edit.
+								Switch mixing models to see how the same proportions affect the shade.
+							</p>
+							<h3>Match a target shade</h3>
+							<p>
+								Enter your target HEX in the OKLab finder. Color Mixer compares the target with
+								combinations of your selected colors and suggests a set of proportions. Compare both
+								swatches before applying the recipe.
+							</p>
+							<h3>Pick a color from a photo</h3>
+							<p>
+								Choose a PNG, JPEG, or WebP file. The picker starts at the center of the image.
+								Click a different area to sample that color, then apply it to an ingredient. Copy
+								the result as HEX or download a PNG card with the mixture and its proportions.
+							</p>
+						</section>
+					)}
+					{locale === 'ru' && (
+						<section class='usage-guide site-container'>
+							<h2>Как смешать HEX-цвета</h2>
+							<p>
+								Введите два HEX-кода или выберите цвета на палитре. Задайте 1 и 1 для смеси поровну
+								или 3 и 1 для пропорции 75% к 25%. Результат обновляется при каждом изменении.
+								Переключайте модели, чтобы сравнить оттенки при одинаковых пропорциях.
+							</p>
+							<h3>Как подобрать целевой оттенок</h3>
+							<p>
+								Введите целевой HEX в блоке OKLab. Миксер предложит пропорции для выбранных
+								компонентов. Сравните образцы цели и результата, прежде чем применить рецепт.
+							</p>
+							<h3>Как взять цвет с фото</h3>
+							<p>
+								Выберите PNG, JPEG или WebP. Пипетка покажет цвет из центра фото. Нажмите на нужный
+								участок, чтобы изменить образец, затем примените его к компоненту смеси. Итоговый
+								HEX можно скопировать, а рецепт с пропорциями скачать в PNG.
+							</p>
+						</section>
+					)}
+				</>
+			)}
+			<nav
+				class='locale-links site-container'
+				aria-label={navigationCopy(locale).language}>
+				{locales.map((code) => (
+					<a
+						href={pageHref(code)}
+						lang={code}
+						hreflang={code}
+						aria-current={code === locale ? 'page' : undefined}>
+						{languageNames[code]}
+					</a>
+				))}
+			</nav>
+		</main>
+		<footer class='site-container'>
+			<span>Color Mixer</span>
+			<a href={`${hrefFor(locale)}privacy/`}>
+				{navigationCopy(locale).privacy}
+			</a>
+			<a href={`${hrefFor(locale)}terms/`}>{navigationCopy(locale).terms}</a>
+			<small>{t.disclaimer}</small>
+		</footer>
+		<script is:inline define:vars={{ workerUrl: sitePath('sw.js') }}>
+			if ('serviceWorker' in navigator)
+				addEventListener('load', () => navigator.serviceWorker.register(workerUrl));
+		</script>
+	</body>
+</html>
+<style>
+	.workspace-heading {
+		margin-block: 1.25rem 0.25rem;
+		font-size: clamp(1.5rem, 3vw, 2.5rem);
+	}
+	.full-mixer {
+		padding-block: 0.75rem 2rem;
+	}
+	.open-workspace {
+		display: inline-block;
+		margin-block-end: 0.75rem;
+	}
+	.usage-guide,
+	.locale-links {
+		padding-block: 1.5rem;
+	}
+	.usage-guide p {
+		max-width: 68ch;
+		line-height: 1.65;
+	}
+	.locale-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem 1rem;
+	}
+	.locale-links a {
+		text-decoration: underline;
+		text-underline-offset: 0.18em;
+	}
+	.locale-links a[aria-current] {
+		font-weight: 700;
+	}
+</style>
