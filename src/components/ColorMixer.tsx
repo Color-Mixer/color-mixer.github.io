@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import Dexie, { type EntityTable } from 'dexie';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { converter, formatHex, parse } from 'culori';
+import { saveRecipeFile } from './recipe-export';
+import { converter, parse } from 'culori';
+import { clamp, mixColors, toLinear, toSrgb, type MixColor, type MixMode } from '../color-engine';
+export { mixColors } from '../color-engine';
 import { translations, type Locale } from '../i18n';
 import { mixerCopy } from '../mixer-i18n';
 import baseStyles from './ColorMixer.module.css';
@@ -12,9 +15,7 @@ for (const key of Object.keys(baseStyles)) {
   if (extraStyles[key]) styles[key] = `${baseStyles[key]} ${extraStyles[key]}`;
 }
 
-type MixMode = 'screen' | 'design' | 'paint';
 type Unit = 'parts' | 'percent' | 'ml';
-type MixColor = { id: string; hex: string; amount: number };
 type MixState = { colors: MixColor[]; mode: MixMode; unit: Unit; volume: number };
 type Recipe = { id: string; name: string; result: string; mode: MixMode; colors: MixColor[]; volume: number; createdAt: number };
 
@@ -24,21 +25,6 @@ db.version(2).stores({ recipes: 'id, createdAt, result' }).upgrade((tx) => tx.ta
 const toRgb = converter('rgb');
 const toOklab = converter('oklab');
 const uid = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-const toLinear = (value: number) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
-const toSrgb = (value: number) => { const v = clamp(value, 0, 1); return v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055; };
-
-export function mixColors(colors: MixColor[], mode: MixMode) {
-  const total = colors.reduce((sum, color) => sum + Math.max(0, color.amount), 0) || 1;
-  const weighted = colors.map((color) => ({ color, weight: Math.max(0, color.amount) / total }));
-  if (mode === 'design') {
-    const value = weighted.reduce((acc, item) => { const lab = toOklab(parse(item.color.hex)); return { ...acc, l: acc.l + (lab?.l ?? 0) * item.weight, a: acc.a + (lab?.a ?? 0) * item.weight, b: acc.b + (lab?.b ?? 0) * item.weight }; }, { mode: 'oklab' as const, l: 0, a: 0, b: 0 });
-    return (formatHex(value) ?? '#000000').toUpperCase();
-  }
-  const rgb = weighted.reduce((acc, item) => { const value = toRgb(parse(item.color.hex)); [value?.r ?? 0, value?.g ?? 0, value?.b ?? 0].forEach((channel, index) => { acc[index] += mode === 'paint' ? -Math.log(Math.max(.01, toLinear(channel))) * item.weight : toLinear(channel) * item.weight; }); return acc; }, [0, 0, 0]);
-  const channels = rgb.map((value) => toSrgb(mode === 'paint' ? Math.exp(-value) : value));
-  return (formatHex({ mode: 'rgb', r: channels[0], g: channels[1], b: channels[2] }) ?? '#000000').toUpperCase();
-}
 
 function contrastText(hex: string) { const rgb = toRgb(parse(hex)); return .2126 * (rgb?.r ?? 0) + .7152 * (rgb?.g ?? 0) + .0722 * (rgb?.b ?? 0) > .58 ? '#171713' : '#fff'; }
 function encodeMix(state: MixState) { return `${state.mode}|${state.colors.map(({ hex, amount }) => `${hex.slice(1)}:${amount}`).join(',')}|${state.volume}`; }
@@ -59,12 +45,21 @@ export default function ColorMixer({ locale = 'en', publicUrl, spacious = false 
   const [toast, setToast] = useState('');
   const [storageError, setStorageError] = useState(false);
   const [ready, setReady] = useState(false);
+  const [native, setNative] = useState(false);
+  const [showTools, setShowTools] = useState(false);
+  const screen = showLibrary ? 'recipes' : showTools ? 'tools' : 'mix';
+  const toolsLabel = locale === 'ru' ? 'Инструменты' : 'Tools';
+  const navLabel = locale === 'ru' ? 'Разделы приложения' : 'App navigation';
+  const ingredientHelp = locale === 'ru'
+    ? 'Нажмите на цветной образец, чтобы изменить цвет. Кнопки − и + меняют пропорцию.'
+    : 'Tap a swatch to change its color. Use − and + to adjust its proportion.';
   const { colors, mode, unit, volume } = state;
   const total = colors.reduce((sum, color) => sum + color.amount, 0) || 1;
   const result = useMemo(() => mixColors(colors, mode), [colors, mode]);
   const rgb = toRgb(parse(result));
 
   useEffect(() => {
+    setNative(Capacitor.getPlatform() === 'android');
     const shared = decodeMix(new URLSearchParams(location.search).get('mix'));
     if (shared) setState(shared); else { try { const saved = localStorage.getItem('chroma-draft'); if (saved) setState(JSON.parse(saved)); } catch { /* ignore invalid draft */ } }
     db.recipes.orderBy('createdAt').reverse().toArray().then(setRecipes).catch(() => setStorageError(true));
@@ -73,9 +68,16 @@ export default function ColorMixer({ locale = 'en', publicUrl, spacious = false 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     let handle: { remove: () => Promise<void> } | undefined;
-    App.addListener('backButton', ({ canGoBack }) => { if (showLibrary) setShowLibrary(false); else if (canGoBack) history.back(); else App.exitApp(); }).then((listener) => { handle = listener; });
+    App.addListener('backButton', ({ canGoBack }) => {
+      if (showLibrary || showTools) {
+        setShowLibrary(false);
+        setShowTools(false);
+        window.scrollTo(0, 0);
+      } else if (canGoBack) history.back();
+      else App.exitApp();
+    }).then((listener) => { handle = listener; });
     return () => { handle?.remove(); };
-  }, [showLibrary]);
+  }, [showLibrary, showTools]);
   useEffect(() => { if (!ready) return; try { localStorage.setItem('chroma-draft', JSON.stringify(state)); } catch { setStorageError(true); } }, [state, ready]);
 
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 1800); };
@@ -94,7 +96,7 @@ export default function ColorMixer({ locale = 'en', publicUrl, spacious = false 
     updateColor(id, { amount: fraction * others / (1 - fraction) });
   }
   function finishHex(id: string) { const value = drafts[id]; if (value && /^#[0-9a-f]{6}$/i.test(value)) updateColor(id, { hex: value.toUpperCase() }); setDrafts((all) => { const next = { ...all }; delete next[id]; return next; }); }
-  async function saveRecipe() { try { const recipe: Recipe = { id: uid(), name: `${t.mix} ${recipes.length + 1}`, result, mode, colors, volume, createdAt: Date.now() }; await db.recipes.add(recipe); setRecipes((all) => [recipe, ...all]); setShowLibrary(true); notify(t.saved); } catch { setStorageError(true); } }
+  async function saveRecipe() { try { const recipe: Recipe = { id: uid(), name: `${t.mix} ${recipes.length + 1}`, result, mode, colors, volume, createdAt: Date.now() }; await db.recipes.add(recipe); setRecipes((all) => [recipe, ...all]); if (native) openScreen('recipes'); else setShowLibrary(true); notify(t.saved); } catch { setStorageError(true); } }
   async function updateRecipe(recipe: Recipe, patch: Partial<Recipe>) { const next = { ...recipe, ...patch }; await db.recipes.put(next); setRecipes((all) => all.map((item) => item.id === recipe.id ? next : item)); }
   async function deleteRecipe(recipe: Recipe) { if (!window.confirm(t.confirmDelete)) return; try { await db.recipes.delete(recipe.id); setRecipes((all) => all.filter((item) => item.id !== recipe.id)); notify(t.deleted); } catch { setStorageError(true); } }
   async function duplicateRecipe(recipe: Recipe) { const copy = { ...recipe, id: uid(), name: `${recipe.name} ${t.copy}`, createdAt: Date.now() }; await db.recipes.add(copy); setRecipes((all) => [copy, ...all]); }
@@ -113,7 +115,17 @@ export default function ColorMixer({ locale = 'en', publicUrl, spacious = false 
     url.searchParams.set('mix', encodeMix(state));
     void copyText(url.toString(), t.linkCopied);
   }
-  function exportRecipe() { const payload={version:1,app:'Chroma',createdAt:new Date().toISOString(),result,...state}; const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const anchor=document.createElement('a'); anchor.href=url; anchor.download=`chroma-${result.slice(1).toLowerCase()}.json`; anchor.click(); URL.revokeObjectURL(url); }
+  function exportFile(blob: Blob, name: string) {
+    void saveRecipeFile(blob, name).catch(() => {
+      notify(locale === 'ru' ? 'Не удалось сохранить файл рецепта.' : 'Could not save the recipe file.');
+    });
+  }
+
+  function exportRecipe() {
+    const payload = { version: 1, app: 'Chroma', createdAt: new Date().toISOString(), result, ...state };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    exportFile(blob, `chroma-${result.slice(1).toLowerCase()}.json`);
+  }
   const [importError, setImportError] = useState(false);
   const [photo, setPhoto] = useState('');
   const [photoName, setPhotoName] = useState('');
@@ -171,12 +183,7 @@ export default function ColorMixer({ locale = 'en', publicUrl, spacious = false 
     });
     canvas.toBlob((blob) => {
       if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `chroma-${result.slice(1)}.png`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      exportFile(blob, `chroma-${result.slice(1)}.png`);
     }, 'image/png');
   }
   const [targetHex, setTargetHex] = useState('#808080');
@@ -242,7 +249,20 @@ export default function ColorMixer({ locale = 'en', publicUrl, spacious = false 
     }
   }
 
-  return <div className={styles.shell} data-ready={ready}>
+  function openScreen(next: 'mix' | 'tools' | 'recipes') {
+    setShowLibrary(next === 'recipes');
+    setShowTools(next === 'tools');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  return <div className={styles.shell} data-ready={ready} data-native-screen={native ? screen : undefined}>
+    {native && <nav className={styles.appNavigation} aria-label={navLabel}>
+      {([['mix', t.navMixer, '◉'], ['tools', toolsLabel, '◇'], ['recipes', t.recipes, '▤']] as const).map(([key, label, icon]) =>
+        <button key={key} type="button" aria-current={screen === key ? 'page' : undefined} onClick={() => openScreen(key)}>
+          <span aria-hidden="true">{icon}</span>{label}
+        </button>
+      )}
+    </nav>}
     <div className={styles.fileTools}>
     <label>
       {toolsCopy.importRecipe}
@@ -260,6 +280,7 @@ export default function ColorMixer({ locale = 'en', publicUrl, spacious = false 
     <div className={styles.modeBar}><div className={styles.tabs} role="tablist" aria-label={t.mixingModel}>{(['screen','design','paint'] as MixMode[]).map((key) => <button key={key} role="tab" aria-selected={mode === key} onClick={() => patchState({ mode: key })}>{t[key]}</button>)}</div><p><span></span>{t.notes[mode === 'screen' ? 0 : mode === 'design' ? 1 : 2]}</p></div>
     <div className={styles.workspace}>
       <div className={styles.ingredients}>
+        {native && <p className={styles.appHint}>{ingredientHelp}</p>}
         <div className={styles.sectionHead}><h3>{t.ingredients}</h3><div className={styles.unitControls}><select value={unit} onChange={(e) => patchState({ unit: e.target.value as Unit })} aria-label={t.unit}><option value="parts">{t.parts}</option><option value="percent">{t.percent}</option><option value="ml">{t.ml}</option></select>{unit === 'ml' && <label>{t.totalVolume}<input type="number" min="1" max="100000" value={volume} onChange={(e) => patchState({ volume: clamp(Number(e.target.value) || 1, 1, 100000) })} /> ml</label>}</div></div>
         <div className={styles.colorList}>{colors.map((color, index) => { const displayed = unit === 'percent' ? color.amount / total * 100 : unit === 'ml' ? color.amount / total * volume : color.amount; return <div className={styles.colorRow} key={color.id}>
           <label className={styles.swatch} style={{ background: color.hex }}><input type="color" value={color.hex} onChange={(e) => updateColor(color.id, { hex: e.target.value.toUpperCase() })} /><span>{t.change} {index + 1}</span></label>
@@ -272,7 +293,7 @@ export default function ColorMixer({ locale = 'en', publicUrl, spacious = false 
       <div className={styles.result} style={{ background: result, color: contrastText(result) }}><span className={styles.resultLabel}>{t.result} · {t[mode]}</span><div className={styles.resultValue}><strong>{result}</strong><button onClick={() => copyText(result, t.copied)}>{t.copy}</button></div><div className={styles.rgb}>RGB&nbsp; {Math.round((rgb?.r ?? 0) * 255)} &nbsp; {Math.round((rgb?.g ?? 0) * 255)} &nbsp; {Math.round((rgb?.b ?? 0) * 255)}</div><div className={styles.ratio}>{colors.map((color, index) => <span key={color.id}><i style={{ background: color.hex }}></i>{index + 1}: {Math.round(color.amount / total * 100)}%</span>)}</div><div className={styles.resultActions}><button className={styles.saveButton} onClick={saveRecipe}>{t.save}</button><button onClick={share}>{t.share}</button><button onClick={exportRecipe}>{t.exportRecipe}</button><button onClick={exportPng}>{toolsCopy.download}</button></div></div>
     </div>
     {showLibrary && <aside className={styles.library} aria-label={t.myRecipes}><div className={styles.sectionHead}><h3>{t.myRecipes}</h3><button onClick={() => setShowLibrary(false)}>{t.close}</button></div>{recipes.length === 0 ? <p>{t.empty}</p> : <div className={styles.recipeGrid}>{recipes.map((recipe) => <article key={recipe.id}><i style={{ background: recipe.result }} onClick={() => { setState({ colors: recipe.colors, mode: recipe.mode, unit: 'parts', volume: recipe.volume }); setShowLibrary(false); }}></i><div><input value={recipe.name} aria-label={t.recipeName} onChange={(e) => updateRecipe(recipe, { name: e.target.value })} /><span>{recipe.result} · {t[recipe.mode]}</span></div><div className={styles.recipeActions}><button title={t.duplicate} onClick={() => duplicateRecipe(recipe)}>+</button><button title={t.delete} onClick={() => deleteRecipe(recipe)}>×</button></div></article>)}</div>}</aside>}
-    <div className={spacious ? styles.spaciousTools : undefined}>
+    <div className={native ? styles.appTools : spacious ? styles.spaciousTools : undefined}>
     <section className={styles.comparisons}>
       <h3>{toolsCopy.matchTitle}</h3>
       <form onSubmit={(event) => { event.preventDefault(); findRecipe(); }}>
@@ -291,7 +312,7 @@ export default function ColorMixer({ locale = 'en', publicUrl, spacious = false 
           </li>)}
         </ul>
         <p dir="ltr">{currentSuggestion.map((color) => `${color.hex} × ${color.amount}`).join(' · ')}</p>
-        <button onClick={() => commit({ ...state, colors: currentSuggestion, mode: 'design', unit: 'parts' })}>
+        <button onClick={() => { commit({ ...state, colors: currentSuggestion, mode: 'design', unit: 'parts' }); if (native) openScreen('mix'); }}>
           {toolsCopy.applyRecipe}
         </button>
       </>}
@@ -324,7 +345,7 @@ export default function ColorMixer({ locale = 'en', publicUrl, spacious = false 
         <select aria-label={t.color} value={Math.min(photoIngredient, colors.length - 1)} onChange={(event) => setPhotoIngredient(Number(event.target.value))}>
           {colors.map((color, index) => <option key={color.id} value={index}>{t.color} {index + 1} · {color.hex}</option>)}
         </select>{' '}
-        <button onClick={() => updateColor(colors[Math.min(photoIngredient, colors.length - 1)].id, { hex: picked })}>{toolsCopy.applyColor}</button>
+        <button onClick={() => { updateColor(colors[Math.min(photoIngredient, colors.length - 1)].id, { hex: picked }); if (native) openScreen('mix'); }}>{toolsCopy.applyColor}</button>
       </div>}
     </section>
     <section className={styles.comparisons} aria-label={t.mixingModel}>

@@ -1,0 +1,22 @@
+body:has([data-native-screen]) {
+  background: #f3f0e8;
+}
+
+body:has([data-native-screen]) > header {
+  min-height: 54px;
+  height: auto;
+  padding-block-end: .5rem;
+  gap: .75rem;
+}
+
+body:has([data-native-screen]) > header :is(nav, .header-action),
+body:has([data-native-screen]) > main > :not(#mixer),
+body:has([data-native-screen]) .open-workspace,
+body:has([data-native-screen]) > footer {
+  display: none;
+}
+
+body:has([data-native-screen]) #mixer {
+  max-width: 56rem;
+  padding: .5rem .75rem 6rem;
+}

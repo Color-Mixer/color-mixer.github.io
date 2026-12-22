@@ -73,3 +73,51 @@
 @media (forced-colors: active) {
   .unitControls select { appearance: auto; background-image: none; }
 }
+.appNavigation {
+  position: fixed;
+  z-index: 10;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: .4rem max(.5rem, env(safe-area-inset-right)) max(.45rem, env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left));
+  background: #fcfbf7;
+  border-top: 1px solid #d8d4c8;
+}
+.appNavigation button {
+  display: grid;
+  place-items: center;
+  gap: .15rem;
+  min-height: 48px;
+  padding: .3rem;
+  border: 0;
+  border-radius: .65rem;
+  background: transparent;
+  color: #4c4840;
+  font: 600 .8rem/1.2 system-ui, sans-serif;
+}
+.appNavigation button[aria-current="page"] { background: #171713; color: #fff; }
+.appNavigation button span { font-size: 1rem; }
+[data-native-screen]:not([data-native-screen="tools"]) > .fileTools,
+[data-native-screen]:not([data-native-screen="tools"]) > .appTools,
+[data-native-screen]:not([data-native-screen="mix"]) > :is(.toolbar, .modeBar, .workspace),
+[data-native-screen] .libraryButton,
+[data-native-screen] .fileTools > a { display: none; }
+[data-native-screen] > .fileTools { padding: 1rem; }
+[data-native-screen] .toolbar { padding: .75rem; flex-wrap: wrap; gap: .5rem; }
+[data-native-screen] .toolbar h2 { margin-block: 0; }
+[data-native-screen] .modeBar { padding: .75rem; }
+[data-native-screen] .result {
+  min-height: 0;
+  padding: 1rem;
+  order: -1;
+}
+[data-native-screen] .resultValue { margin-top: .65rem; }
+[data-native-screen] .ratio { margin-block: .65rem; }
+[data-native-screen] .resultActions > button { min-height: 44px; }
+[data-native-screen] .ingredients { padding: .75rem; }
+.appHint { margin: 0 0 .75rem; font-size: .875rem; color: #514d45; }
+[data-native-screen] .amount button { min-width: 32px; min-height: 44px; }
+[data-native-screen] .toast { bottom: max(4.75rem, calc(env(safe-area-inset-bottom) + 4rem)); }
+@media (max-width: 620px) {
+  [data-native-screen] .workspace { display: flex; flex-direction: column; }
+}

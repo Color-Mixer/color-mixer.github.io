@@ -12,6 +12,7 @@
     "astro": "astro",
     "android:sync": "npm run build && cap sync android",
     "android:open": "cap open android",
+    "figma:build": "node figma-plugin/build.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "check": "npm run test && npm run build"

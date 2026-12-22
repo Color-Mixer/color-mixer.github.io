@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "name": "Color Mixer",
+  "description": "Mix two colors, compare blending models, and add the result as a swatch.",
+  "code": "plugin.js",
+  "icon": "icon.png",
+  "permissions": ["content:write"]
+}

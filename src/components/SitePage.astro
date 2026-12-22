@@ -1,6 +1,7 @@
 ---
 import { sitePath } from '../site-path';
 import '../styles/container.css';
+import '../styles/android-app.css';
 import ColorMixer from './ColorMixer';
 import { languageNames, locales, translations, type Locale } from '../i18n';
 import { navigationCopy } from '../navigation-i18n';
@@ -14,10 +15,12 @@ const hrefFor = (code: Locale) => sitePath(code === 'en' ? '' : `${code}/`);
 const mixerHref = (code: Locale) => `${hrefFor(code)}mixer/`;
 const pageHref = dedicated ? mixerHref : hrefFor;
 const canonical = Astro.site && new URL(pageHref(locale), Astro.site);
-const shareUrl = canonical && new URL(
-	`${(process.env.ANDROID_SHARE_BASE || '').replace(/\/$/, '')}${canonical.pathname}`,
-	canonical,
-);
+const shareUrl =
+	canonical &&
+	new URL(
+		`${(process.env.ANDROID_SHARE_BASE || '').replace(/\/$/, '')}${canonical.pathname}`,
+		canonical,
+	);
 const title =
 	dedicated ? `${t.workspace} – Color Mixer`
 	: locale === 'en' ? 'Color Mixer – Mix HEX Colors Online'
@@ -53,9 +56,25 @@ const title =
 			/>
 		)}
 		<link
+			rel='apple-touch-icon'
+			sizes='180x180'
+			href={sitePath('/apple-touch-icon.png')}
+		/>
+		<link
 			rel='icon'
-			type='image/svg+xml'
-			href={sitePath('favicon.svg')}
+			type='image/png'
+			sizes='32x32'
+			href={sitePath('/favicon-32x32.png')}
+		/>
+		<link
+			rel='icon'
+			type='image/png'
+			sizes='16x16'
+			href={sitePath('/favicon-16x16.png')}
+		/>
+		<link
+			rel='manifest'
+			href={sitePath('/site.webmanifest')}
 		/>
 		<link
 			rel='manifest'
@@ -257,13 +276,13 @@ const title =
 		</main>
 		<footer class='site-container'>
 			<span>Color Mixer</span>
-			<a href={`${hrefFor(locale)}privacy/`}>
-				{navigationCopy(locale).privacy}
-			</a>
+			<a href={`${hrefFor(locale)}privacy/`}>{navigationCopy(locale).privacy}</a>
 			<a href={`${hrefFor(locale)}terms/`}>{navigationCopy(locale).terms}</a>
 			<small>{t.disclaimer}</small>
 		</footer>
-		<script is:inline define:vars={{ workerUrl: sitePath('sw.js') }}>
+		<script
+			is:inline
+			define:vars={{ workerUrl: sitePath('sw.js') }}>
 			if ('serviceWorker' in navigator)
 				addEventListener('load', () => navigator.serviceWorker.register(workerUrl));
 		</script>
